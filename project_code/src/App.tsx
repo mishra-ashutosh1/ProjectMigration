@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import { BusinessCaseTab } from './components/BusinessCaseTab';
 import { ChecklistTab } from './components/ChecklistTab';
 import { DataExportTab } from './components/DataExportTab';
@@ -8,229 +7,164 @@ import { OverviewTab } from './components/OverviewTab';
 import { PhaseRoadmapTab } from './components/PhaseRoadmapTab';
 import { RaciTab } from './components/RaciTab';
 import { RagTrackerTab } from './components/RagTrackerTab';
-import {
-  RACI_CYCLE_ORDER,
-  STORAGE_KEY,
-  TABS,
-  THEME_KEY,
-  createInitialState,
-} from './data';
-import type {
-  AppState,
-  BusinessCaseInputs,
-  RagRow,
-  RagStatus,
-  Theme,
-  TrendDirection,
-} from './types';
-import { loadState, saveState } from './utils';
+import { TabIcon } from './components/ui/Icons';
+import { TABS } from './data';
+import { useMigrationStore } from './hooks/useMigrationStore';
+import { useTheme } from './hooks/useTheme';
+import { checklistProgress } from './utils';
 
-function getInitialTheme(): Theme {
-  const saved = localStorage.getItem(THEME_KEY);
-  if (saved === 'light' || saved === 'dark') return saved;
-  if (
-    typeof window !== 'undefined' &&
-    window.matchMedia &&
-    window.matchMedia('(prefers-color-scheme: dark)').matches
-  ) {
-    return 'dark';
-  }
-  return 'light';
-}
+const TAB_SUBTITLES = [
+  'Executive readiness, savings potential, and migration lifecycle snapshot',
+  '8-phase delivery plan with activities, durations, and exit gates',
+  '28 pre-move governance checks across 7 operational domains',
+  'Standalone interactive calculators for SLA, TAT, FTE, quality, and payback',
+  '14 operational KPIs with automatic tolerance-based RAG scoring',
+  'Editable workstream milestone, risk, and mitigation register',
+  'Interactive responsibility matrix with live A/R validation',
+  'FTE sizing, transition ramp-up, and cumulative payback modelling',
+  'Local persistence, CSV/JSON export, scenario restore, and reset',
+];
 
 export function App() {
-  const [state, setState] = useState<AppState>(loadState);
-  const [theme, setTheme] = useState<Theme>(getInitialTheme);
+  const { theme, toggleTheme } = useTheme();
+  const {
+    state,
+    setTab,
+    toggleChecklist,
+    setCategoryChecklist,
+    updateKpi,
+    updateRagCell,
+    addRagRow,
+    deleteRagRow,
+    cycleRaci,
+    updateBusinessCase,
+    importState,
+    resetState,
+  } = useMigrationStore();
 
-  useEffect(() => {
-    saveState(state);
-  }, [state]);
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem(THEME_KEY, theme);
-  }, [theme]);
-
-  const toggleTheme = () => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  };
-
-  const handleToggleChecklist = (key: string, checked: boolean) => {
-    setState((prev) => ({
-      ...prev,
-      ck: { ...prev.ck, [key]: checked },
-    }));
-  };
-
-  const handleKpiChange = (index: number, value: number) => {
-    setState((prev) => ({
-      ...prev,
-      kp: prev.kp.map((v, i) => (i === index ? value : v)),
-    }));
-  };
-
-  const handleRagCellChange = (
-    rowIndex: number,
-    colIndex: number,
-    value: string
-  ) => {
-    setState((prev) => ({
-      ...prev,
-      rag: prev.rag.map((row, i) => {
-        if (i !== rowIndex) return row;
-        const next = [...row] as RagRow;
-        if (colIndex === 5) {
-          next[5] = value as RagStatus;
-        } else if (colIndex === 6) {
-          next[6] = value as TrendDirection;
-        } else {
-          next[colIndex] = value;
-        }
-        return next;
-      }),
-    }));
-  };
-
-  const handleAddRagRow = () => {
-    setState((prev) => ({
-      ...prev,
-      rag: [
-        ...prev.rag,
-        ['', '', '', '', '0', 'N', '→', '', '', '', ''],
-      ],
-    }));
-  };
-
-  const handleCycleRaci = (rowIndex: number, colIndex: number) => {
-    setState((prev) => ({
-      ...prev,
-      raci: prev.raci.map((row, i) => {
-        if (i !== rowIndex) return row;
-        return row.map((val, j) => {
-          if (j !== colIndex) return val;
-          const nextIdx =
-            (RACI_CYCLE_ORDER.indexOf(val) + 1) % RACI_CYCLE_ORDER.length;
-          return RACI_CYCLE_ORDER[nextIdx];
-        });
-      }),
-    }));
-  };
-
-  const handleBusinessCaseChange = (
-    key: keyof BusinessCaseInputs,
-    value: number
-  ) => {
-    setState((prev) => ({
-      ...prev,
-      bc: { ...prev.bc, [key]: value },
-    }));
-  };
-
-  const handleImport = (file: File) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result)) as Partial<AppState>;
-        if (!parsed || !parsed.bc) {
-          throw new Error('Invalid format');
-        }
-        const defaults = createInitialState();
-        setState({
-          ...defaults,
-          ...parsed,
-          bc: { ...defaults.bc, ...parsed.bc },
-        });
-      } catch {
-        alert('Invalid Project Migration state file.');
-      }
-    };
-    reader.readAsText(file);
-  };
-
-  const handleReset = () => {
-    localStorage.removeItem(STORAGE_KEY);
-    setState(createInitialState());
-  };
+  const progress = checklistProgress(state.ck);
 
   return (
-    <>
-      <header>
-        <button
-          className="theme-btn"
-          type="button"
-          onClick={toggleTheme}
-          aria-label="Toggle light or dark theme"
-        >
-          {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
-        </button>
-        <h1>Project Migration Command Center v2</h1>
-        <p className="sub">
-          Offshoring · Onshoring · Reshoring — persistence, export/import, KPI
-          governance and business-case modelling
-        </p>
-      </header>
+    <div className="app-shell">
+      <aside className="sidebar" aria-label="Primary navigation">
+        <div className="sidebar-brand">
+          <div className="brand-eyebrow">
+            <span className="brand-dot" />
+            Command Center
+          </div>
+          <h1 className="brand-title">Project Migration</h1>
+          <p className="brand-sub">Offshoring · Onshoring · Reshoring</p>
+        </div>
 
-      <nav aria-label="Sections">
-        <div>
+        <nav className="sidebar-nav" aria-label="Sections">
           {TABS.map((label, idx) => (
             <button
               key={label}
               type="button"
-              className={idx === state.tab ? 'on' : ''}
-              onClick={() => setState((prev) => ({ ...prev, tab: idx }))}
+              className={`nav-item ${idx === state.tab ? 'active' : ''}`}
+              onClick={() => setTab(idx)}
             >
-              {label}
+              <TabIcon index={idx} />
+              <span>{label}</span>
             </button>
           ))}
+        </nav>
+
+        <div className="sidebar-footer">
+          <div className="sidebar-health">
+            <div className="sidebar-health-row">
+              <span>Readiness</span>
+              <strong>{progress}%</strong>
+            </div>
+            <div className="sidebar-health-row" style={{ marginTop: 4 }}>
+              <span>Horizon</span>
+              <strong>{state.bc.horizonMonths} mo</strong>
+            </div>
+          </div>
+
+          <button
+            className="theme-toggle"
+            type="button"
+            onClick={toggleTheme}
+            aria-label="Toggle light or dark theme"
+          >
+            {theme === 'dark' ? '☀️ Switch to Light' : '🌙 Switch to Dark'}
+          </button>
         </div>
-      </nav>
+      </aside>
 
-      <main>
-        {state.tab === 0 && <OverviewTab state={state} />}
-        {state.tab === 1 && <PhaseRoadmapTab />}
-        {state.tab === 2 && (
-          <ChecklistTab ck={state.ck} onToggle={handleToggleChecklist} />
-        )}
-        {state.tab === 3 && <FormulaLabTab />}
-        {state.tab === 4 && (
-          <KpiDashboardTab kp={state.kp} onChange={handleKpiChange} />
-        )}
-        {state.tab === 5 && (
-          <RagTrackerTab
-            rag={state.rag}
-            onCellChange={handleRagCellChange}
-            onAddRow={handleAddRagRow}
-          />
-        )}
-        {state.tab === 6 && (
-          <RaciTab raci={state.raci} onCycle={handleCycleRaci} />
-        )}
-        {state.tab === 7 && (
-          <BusinessCaseTab
-            bc={state.bc}
-            onChange={handleBusinessCaseChange}
-          />
-        )}
-        {state.tab === 8 && (
-          <DataExportTab
-            state={state}
-            onImport={handleImport}
-            onReset={handleReset}
-          />
-        )}
-      </main>
+      <div className="main-wrapper">
+        <header className="topbar">
+          <div className="topbar-title-group">
+            <h2>{TABS[state.tab]}</h2>
+            <p className="topbar-subtitle">{TAB_SUBTITLES[state.tab]}</p>
+          </div>
+          <div className="topbar-actions">
+            <button
+              className="btn btn-sm mobile-theme-btn"
+              type="button"
+              onClick={toggleTheme}
+              aria-label="Toggle light or dark theme"
+            >
+              {theme === 'dark' ? '☀️ Light' : '🌙 Dark'}
+            </button>
+          </div>
+        </header>
 
-      <footer>
-        © 2026 Ashutosh Mishra. All rights reserved. ·{' '}
-        <a
-          href="https://ashutosh-m.vercel.app/"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Portfolio
-        </a>
-      </footer>
-    </>
+        <main className="content">
+          {state.tab === 0 && (
+            <OverviewTab state={state} onNavigate={setTab} />
+          )}
+          {state.tab === 1 && <PhaseRoadmapTab />}
+          {state.tab === 2 && (
+            <ChecklistTab
+              ck={state.ck}
+              onToggle={toggleChecklist}
+              onSetCategory={setCategoryChecklist}
+            />
+          )}
+          {state.tab === 3 && <FormulaLabTab />}
+          {state.tab === 4 && (
+            <KpiDashboardTab kp={state.kp} onChange={updateKpi} />
+          )}
+          {state.tab === 5 && (
+            <RagTrackerTab
+              rag={state.rag}
+              onCellChange={updateRagCell}
+              onAddRow={addRagRow}
+              onDeleteRow={deleteRagRow}
+            />
+          )}
+          {state.tab === 6 && (
+            <RaciTab raci={state.raci} onCycle={cycleRaci} />
+          )}
+          {state.tab === 7 && (
+            <BusinessCaseTab
+              bc={state.bc}
+              onChange={updateBusinessCase}
+            />
+          )}
+          {state.tab === 8 && (
+            <DataExportTab
+              state={state}
+              onImport={importState}
+              onReset={resetState}
+            />
+          )}
+        </main>
+
+        <footer className="app-footer">
+          © 2026 Ashutosh Mishra. All rights reserved. ·{' '}
+          <a
+            href="https://ashutosh-m.vercel.app/"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Portfolio
+          </a>
+        </footer>
+      </div>
+    </div>
   );
 }
 

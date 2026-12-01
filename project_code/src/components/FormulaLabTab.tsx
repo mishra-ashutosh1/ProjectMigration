@@ -6,7 +6,7 @@ const FORMULAS: FormulaDef[] = [
   {
     id: 'sla',
     title: 'SLA compliance %',
-    formula: 'Within SLA / Total completed',
+    formula: 'Within SLA ÷ Total completed × 100',
     fields: [
       { label: 'Within SLA', defaultValue: 9420 },
       { label: 'Total completed', defaultValue: 9800 },
@@ -16,7 +16,7 @@ const FORMULAS: FormulaDef[] = [
   {
     id: 'tat',
     title: 'Average TAT (hrs)',
-    formula: 'Total elapsed hours / Items',
+    formula: 'Total elapsed hours ÷ Items',
     fields: [
       { label: 'Elapsed hours', defaultValue: 7350 },
       { label: 'Items', defaultValue: 9800 },
@@ -26,7 +26,7 @@ const FORMULAS: FormulaDef[] = [
   {
     id: 'fte',
     title: 'FTE required',
-    formula: '(Volume × AHT) / Productive hours',
+    formula: '(Volume × AHT) ÷ Productive hours',
     fields: [
       { label: 'Annual volume', defaultValue: 120000 },
       { label: 'AHT hours', defaultValue: 0.25 },
@@ -38,7 +38,7 @@ const FORMULAS: FormulaDef[] = [
   {
     id: 'accuracy',
     title: 'Accuracy %',
-    formula: 'Error-free / Checked',
+    formula: 'Error-free ÷ Checked × 100',
     fields: [
       { label: 'Error-free', defaultValue: 980 },
       { label: 'Checked', defaultValue: 1000 },
@@ -48,7 +48,7 @@ const FORMULAS: FormulaDef[] = [
   {
     id: 'payback',
     title: 'Payback (months)',
-    formula: 'Transition cost / Monthly net saving',
+    formula: 'Transition cost ÷ Monthly net saving',
     fields: [
       { label: 'Transition cost', defaultValue: 900000 },
       { label: 'Monthly net saving', defaultValue: 60000 },
@@ -57,11 +57,15 @@ const FORMULAS: FormulaDef[] = [
   },
 ];
 
+function getInitialFormulaValues(): Record<string, number[]> {
+  return Object.fromEntries(
+    FORMULAS.map((f) => [f.id, f.fields.map((field) => field.defaultValue)])
+  );
+}
+
 export function FormulaLabTab() {
-  const [values, setValues] = useState<Record<string, number[]>>(() =>
-    Object.fromEntries(
-      FORMULAS.map((f) => [f.id, f.fields.map((field) => field.defaultValue)])
-    )
+  const [values, setValues] = useState<Record<string, number[]>>(
+    getInitialFormulaValues
   );
 
   const handleChange = (id: string, fieldIdx: number, raw: string) => {
@@ -74,27 +78,50 @@ export function FormulaLabTab() {
 
   return (
     <>
-      {FORMULAS.map((formula) => {
-        const currentValues = values[formula.id];
-        return (
-          <div className="card" style={{ margin: '8px 0' }} key={formula.id}>
-            <h3>{formula.title}</h3>
-            <div className="mu">{formula.formula}</div>
-            {formula.fields.map((field, j) => (
-              <label key={field.label}>
-                {field.label}
-                <input
-                  type="number"
-                  step="any"
-                  value={currentValues[j]}
-                  onChange={(e) => handleChange(formula.id, j, e.target.value)}
-                />
-              </label>
-            ))}
-            <div className="res">{formula.compute(currentValues)}</div>
-          </div>
-        );
-      })}
+      <div className="filter-bar">
+        <div className="muted">
+          Quick standalone calculators for SLA, TAT, FTE sizing, quality, and
+          payback.
+        </div>
+        <button
+          type="button"
+          className="btn btn-sm"
+          onClick={() => setValues(getInitialFormulaValues())}
+        >
+          Reset examples
+        </button>
+      </div>
+
+      <div className="grid-2">
+        {FORMULAS.map((formula) => {
+          const currentValues = values[formula.id];
+          return (
+            <div className="card" key={formula.id}>
+              <h3 className="card-title">{formula.title}</h3>
+              <div className="muted" style={{ marginBottom: 10 }}>
+                {formula.formula}
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {formula.fields.map((field, j) => (
+                  <div key={field.label}>
+                    <label className="field-label">{field.label}</label>
+                    <input
+                      className="input"
+                      type="number"
+                      step="any"
+                      value={currentValues[j]}
+                      onChange={(e) => handleChange(formula.id, j, e.target.value)}
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="formula-result">
+                {formula.compute(currentValues)}
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </>
   );
 }
